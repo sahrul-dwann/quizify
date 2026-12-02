@@ -91,6 +91,27 @@ class SeededQuizTests(TestCase):
         )
         self.assertContains(response, '<strong>15</strong> menit', html=True)
 
+    def test_python_basic_quiz_has_twenty_questions_and_fifteen_minute_limit(self):
+        quiz = Quiz.objects.get(title='Python Dasar')
+        questions = list(quiz.questions.prefetch_related('options'))
+
+        self.assertTrue(quiz.is_published)
+        self.assertEqual(quiz.duration_minutes, 15)
+        self.assertEqual(len(questions), 20)
+        for question in questions:
+            options = list(question.options.all())
+            self.assertEqual(len(options), 4)
+            self.assertEqual(sum(option.is_correct for option in options), 1)
+
+        response = self.client.get(
+            reverse('quizzes:quiz_detail', args=[quiz.pk])
+        )
+        self.assertContains(response, '<strong>15</strong> menit', html=True)
+
+        response = self.client.get(reverse('quizzes:catalog'))
+        self.assertContains(response, '20 SOAL')
+        self.assertContains(response, '15 MENIT')
+
 
 class QuizTakingTests(TestCase):
     def setUp(self):
