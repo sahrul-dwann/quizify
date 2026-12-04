@@ -1,0 +1,110 @@
+{% extends "base.html" %}
+
+{% block title %}Jawaban kuis - Quizify{% endblock %}
+
+{% block content %}
+<section class="take-section answer-review-section">
+    <div class="container">
+        <div class="take-heading">
+            <a class="back-link d-block mb-3" href="{% url 'quizzes:attempt_result' attempt.id %}">&larr; Kembali ke hasil</a>
+            <span class="eyebrow">PEMBAHASAN</span>
+            <h1 class="take-title">{{ attempt.quiz.title }}</h1>
+            <p class="take-subtitle">
+                {{ attempt.total_questions }} soal <span aria-hidden="true">·</span>
+                Skor kamu {{ attempt.score }} dari {{ attempt.total_questions }}
+            </p>
+        </div>
+
+        <div class="take-layout">
+            <main class="take-main">
+                {% if answer_reviews %}
+                    {% for answer in answer_reviews %}
+                        <fieldset
+                            class="question-card"
+                            id="review-question-{{ answer.question_number }}"
+                            tabindex="-1">
+                            <legend class="question-legend">
+                                <span class="question-number">{{ answer.question_number|stringformat:"02d" }}</span>
+                                <span>{{ answer.question_text }}</span>
+                            </legend>
+                            {% if answer.answer_options %}
+                                <div class="answer-list">
+                                    {% for option in answer.answer_options %}
+                                        <label
+                                            class="quiz-option{% if option.is_correct %} answer-correct{% elif option.is_selected %} answer-selected-incorrect{% endif %}"
+                                            for="review-option-{{ answer.question_number }}-{{ forloop.counter }}">
+                                            <input
+                                                class="form-check-input"
+                                                type="radio"
+                                                id="review-option-{{ answer.question_number }}-{{ forloop.counter }}"
+                                                disabled
+                                                {% if option.is_selected %}checked{% endif %}>
+                                            <span>{{ option.text }}</span>
+                                            {% if option.is_selected %}
+                                                <span class="answer-option-mark">
+                                                    {% if option.is_correct %}Jawabanmu · Benar{% else %}Jawabanmu{% endif %}
+                                                </span>
+                                            {% elif option.is_correct %}
+                                                <span class="answer-option-mark">Kunci jawaban</span>
+                                            {% endif %}
+                                        </label>
+                                    {% endfor %}
+                                </div>
+                            {% else %}
+                                <div class="answer-review-legacy">
+                                    <p>
+                                        <strong>Jawaban kamu:</strong>
+                                        {% if answer.selected_answer_text %}
+                                            {{ answer.selected_answer_text }}
+                                        {% else %}
+                                            <span class="text-secondary">Belum dijawab</span>
+                                        {% endif %}
+                                    </p>
+                                    <p class="mb-0"><strong>Jawaban benar:</strong> {{ answer.correct_answer_text }}</p>
+                                </div>
+                            {% endif %}
+                        </fieldset>
+                    {% endfor %}
+                {% else %}
+                    <p class="answer-review-legacy">
+                        Rincian jawaban tidak tersedia untuk percobaan yang diselesaikan sebelum fitur ini tersedia.
+                    </p>
+                {% endif %}
+            </main>
+
+            <aside class="take-sidebar" aria-label="Skor dan navigasi soal">
+                <div class="take-sidebar-panel">
+                    <div class="timer-panel answer-review-score">
+                        <span class="timer-icon" aria-hidden="true">✓</span>
+                        <div>
+                            <span class="timer-label">SKOR KAMU</span>
+                            <strong>{{ attempt.score }} / {{ attempt.total_questions }}</strong>
+                        </div>
+                    </div>
+                    <nav class="question-navigation" aria-label="Navigasi soal">
+                        <div class="question-navigation-heading">
+                            <span class="eyebrow">NOMOR SOAL</span>
+                            <p class="small text-secondary mb-0">Pilih nomor untuk berpindah.</p>
+                        </div>
+                        <div class="question-navigation-buttons">
+                            {% for answer in answer_reviews %}
+                                <a
+                                    class="question-jump question-jump-link{% if answer.is_correct %} answer-correct-number{% elif answer.selected_answer_text %} answer-wrong-number{% else %} answer-unanswered-number{% endif %}"
+                                    href="#review-question-{{ answer.question_number }}"
+                                    aria-label="Lompat ke soal {{ answer.question_number }}{% if answer.is_correct %}, benar{% elif answer.selected_answer_text %}, salah{% else %}, belum dijawab{% endif %}">
+                                    {{ answer.question_number|stringformat:"02d" }}
+                                </a>
+                            {% endfor %}
+                        </div>
+                        <div class="answer-review-legend">
+                            <span><i class="answer-legend-dot answer-legend-correct"></i>Benar</span>
+                            <span><i class="answer-legend-dot answer-legend-wrong"></i>Salah</span>
+                            <span><i class="answer-legend-dot answer-legend-unanswered"></i>Belum dijawab</span>
+                        </div>
+                    </nav>
+                </div>
+            </aside>
+        </div>
+    </div>
+</section>
+{% endblock %}

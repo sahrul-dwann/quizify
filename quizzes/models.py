@@ -68,3 +68,32 @@ class QuizAttempt(models.Model):
 
     def __str__(self):
         return f'{self.user} - {self.quiz} ({self.score}/{self.total_questions})'
+
+
+class QuizAttemptAnswer(models.Model):
+    attempt = models.ForeignKey(
+        QuizAttempt,
+        on_delete=models.CASCADE,
+        related_name='question_answers',
+    )
+    question_number = models.PositiveIntegerField()
+    question_text = models.TextField()
+    answer_options = models.JSONField(default=list)
+    selected_answer_text = models.TextField(blank=True)
+    correct_answer_text = models.TextField()
+
+    class Meta:
+        ordering = ['question_number', 'pk']
+        constraints = [
+            models.UniqueConstraint(
+                fields=['attempt', 'question_number'],
+                name='unique_attempt_question_number',
+            ),
+        ]
+
+    @property
+    def is_correct(self):
+        return bool(
+            self.selected_answer_text
+            and self.selected_answer_text == self.correct_answer_text
+        )

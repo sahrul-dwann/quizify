@@ -23,6 +23,11 @@ urlpatterns = [
         name='finish_attempt',
     ),
     path('hasil/<int:attempt_id>/', views.attempt_result, name='attempt_result'),
+    path(
+        'hasil/<int:attempt_id>/jawaban/',
+        views.attempt_answers,
+        name='attempt_answers',
+    ),
     path('riwayat/', views.attempt_history, name='attempt_history'),
     path('daftar/', views.register, name='register'),
     path(

@@ -12,7 +12,8 @@ from django.utils import timezone
 from django.views.decorators.http import require_GET, require_http_methods, require_POST
 
 from .forms import RegistrationForm
-from .models import AnswerOption, Question, Quiz, QuizAttempt
+from .models import AnswerOption, Question, Quiz, QuizAttempt, QuizAttemptAnswer
+
 
 def _attempt_session_key(attempt):
     return f'quiz_attempt_{attempt.pk}'
@@ -30,30 +31,71 @@ def _get_attempt_data(request, attempt):
     return data
 
 
+@transaction.atomic
 def _complete_attempt(request, attempt):
     if attempt.completed_at is not None:
         return
 
     data = _get_attempt_data(request, attempt)
     answers = data.get('answers', {})
-    questions = Question.objects.filter(
-        quiz=attempt.quiz,
-        pk__in=data.get('question_ids', []),
-    ).prefetch_related('options')
+    questions_by_id = {
+        question.pk: question
+        for question in Question.objects.filter(
+            quiz=attempt.quiz,
+            pk__in=data.get('question_ids', []),
+        ).prefetch_related('options')
+    }
     score = 0
-    for question in questions:
-        selected_id = answers.get(str(question.pk))
-        if selected_id is None:
+    result_answers = []
+    for question_number, question_id in enumerate(data.get('question_ids', []), 1):
+        question = questions_by_id.get(question_id)
+        if question is None:
             continue
-        if any(
-            option.pk == int(selected_id) and option.is_correct
-            for option in question.options.all()
-        ):
+        options = list(question.options.all())
+        correct_option = next(
+            (option for option in options if option.is_correct),
+            None,
+        )
+        selected_id = answers.get(str(question.pk))
+        selected_option = (
+            next(
+                (option for option in options if option.pk == int(selected_id)),
+                None,
+            )
+            if selected_id is not None
+            else None
+        )
+        if selected_option is not None and selected_option.is_correct:
             score += 1
+        result_answers.append(
+            QuizAttemptAnswer(
+                attempt=attempt,
+                question_number=question_number,
+                question_text=question.text,
+                answer_options=[
+                    {
+                        'text': option.text,
+                        'is_selected': (
+                            selected_option is not None
+                            and option.pk == selected_option.pk
+                        ),
+                        'is_correct': option.is_correct,
+                    }
+                    for option in options
+                ],
+                selected_answer_text=(
+                    selected_option.text if selected_option is not None else ''
+                ),
+                correct_answer_text=(
+                    correct_option.text if correct_option is not None else ''
+                ),
+            )
+        )
 
     attempt.score = score
     attempt.completed_at = timezone.now()
     attempt.save(update_fields=('score', 'completed_at'))
+    QuizAttemptAnswer.objects.bulk_create(result_answers)
     request.session.pop(_attempt_session_key(attempt), None)
 
 
@@ -278,6 +320,23 @@ def attempt_result(request, attempt_id):
         user=request.user,
     )
     return render(request, 'quizzes/attempt_result.html', {'attempt': attempt})
+
+
+@login_required
+def attempt_answers(request, attempt_id):
+    attempt = get_object_or_404(
+        QuizAttempt.objects.select_related('quiz').filter(completed_at__isnull=False),
+        pk=attempt_id,
+        user=request.user,
+    )
+    return render(
+        request,
+        'quizzes/attempt_answers.html',
+        {
+            'attempt': attempt,
+            'answer_reviews': attempt.question_answers.all(),
+        },
+    )
 
 
 @login_required

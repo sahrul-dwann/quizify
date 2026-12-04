@@ -112,13 +112,13 @@ class SeededQuizTests(TestCase):
         self.assertContains(response, '20 SOAL')
         self.assertContains(response, '15 MENIT')
 
-    def test_cpns_quiz_has_twenty_questions_and_fifteen_minute_limit(self):
+    def test_cpns_quiz_has_fifty_questions_and_sixty_minute_limit(self):
         quiz = Quiz.objects.get(title='CPNS')
         questions = list(quiz.questions.prefetch_related('options'))
 
         self.assertTrue(quiz.is_published)
-        self.assertEqual(quiz.duration_minutes, 15)
-        self.assertEqual(len(questions), 20)
+        self.assertEqual(quiz.duration_minutes, 60)
+        self.assertEqual(len(questions), 50)
         for question in questions:
             options = list(question.options.all())
             self.assertEqual(len(options), 4)
@@ -127,7 +127,19 @@ class SeededQuizTests(TestCase):
         response = self.client.get(
             reverse('quizzes:quiz_detail', args=[quiz.pk])
         )
-        self.assertContains(response, '<strong>15</strong> menit', html=True)
+        self.assertContains(response, '<strong>60</strong> menit', html=True)
+        self.client.force_login(
+            get_user_model().objects.create_user(
+                username='cpns_learner',
+                password='test-password-123',
+            )
+        )
+        self.client.post(reverse('quizzes:start_quiz', args=[quiz.pk]))
+        attempt = QuizAttempt.objects.get(user__username='cpns_learner', quiz=quiz)
+        response = self.client.get(
+            reverse('quizzes:take_quiz', args=[attempt.pk])
+        )
+        self.assertContains(response, 'data-remaining-seconds="3600"')
 
 
 class QuizTakingTests(TestCase):
@@ -148,7 +160,7 @@ class QuizTakingTests(TestCase):
             text='Jakarta',
             is_correct=True,
         )
-        AnswerOption.objects.create(
+        self.wrong_option_one = AnswerOption.objects.create(
             question=self.question_one,
             text='Bandung',
         )
@@ -162,7 +174,10 @@ class QuizTakingTests(TestCase):
             text='4',
             is_correct=True,
         )
-        AnswerOption.objects.create(question=self.question_two, text='5')
+        self.wrong_option_two = AnswerOption.objects.create(
+            question=self.question_two,
+            text='5',
+        )
 
     def start_attempt(self):
         response = self.client.post(
@@ -265,7 +280,7 @@ class QuizTakingTests(TestCase):
         self.assertContains(response, 'data-remaining-seconds="180"')
         self.assertContains(response, '03:00')
 
-    def test_submission_saves_score_and_result_does_not_show_answers(self):
+    def test_submission_saves_score_and_links_to_separate_answer_review(self):
         self.client.force_login(self.user)
         attempt = self.start_attempt()
         self.client.post(
@@ -300,8 +315,55 @@ class QuizTakingTests(TestCase):
 
         result_response = self.client.get(response.url)
         self.assertContains(result_response, 'Kuis selesai')
-        self.assertNotContains(result_response, 'Jakarta')
-        self.assertNotContains(result_response, 'Bandung')
+        self.assertContains(result_response, 'Lihat jawabannya aja')
+        self.assertNotContains(result_response, self.question_one.text)
+        self.assertNotContains(result_response, 'Jawaban benar:')
+
+        answers_response = self.client.get(
+            reverse('quizzes:attempt_answers', args=[attempt.pk])
+        )
+        self.assertContains(answers_response, self.question_one.text)
+        self.assertContains(answers_response, self.question_two.text)
+        self.assertContains(answers_response, 'Jakarta')
+        self.assertContains(answers_response, 'Jawabanmu')
+        self.assertContains(answers_response, 'Benar')
+        self.assertContains(answers_response, self.wrong_option_one.text)
+        self.assertContains(answers_response, '4')
+        self.assertContains(answers_response, self.wrong_option_two.text)
+        self.assertEqual(attempt.question_answers.count(), 2)
+
+    def test_result_review_shows_wrong_and_unanswered_questions(self):
+        self.client.force_login(self.user)
+        attempt = self.start_attempt()
+        response = self.client.post(
+            reverse('quizzes:save_attempt_answer', args=[attempt.pk]),
+            {
+                'question_id': self.question_one.pk,
+                'option_id': self.wrong_option_one.pk,
+            },
+        )
+        self.assertEqual(response.status_code, 204)
+        attempt.started_at = timezone.now() - timedelta(minutes=11)
+        attempt.save(update_fields=('started_at',))
+        response = self.client.post(
+            reverse('quizzes:save_attempt_answer', args=[attempt.pk]),
+            {
+                'question_id': self.question_two.pk,
+                'option_id': self.correct_option_two.pk,
+            },
+        )
+
+        self.assertEqual(response.status_code, 410)
+        answers_response = self.client.get(
+            reverse('quizzes:attempt_answers', args=[attempt.pk])
+        )
+        self.assertContains(answers_response, self.wrong_option_one.text)
+        self.assertContains(answers_response, self.correct_option_one.text)
+        self.assertContains(answers_response, 'Kunci jawaban')
+        self.assertContains(answers_response, 'answer-selected-incorrect')
+        self.assertContains(answers_response, 'answer-wrong-number')
+        self.assertContains(answers_response, 'answer-correct')
+        self.assertContains(answers_response, 'Belum dijawab')
 
     def test_option_from_another_question_is_rejected(self):
         self.client.force_login(self.user)
