@@ -86,10 +86,13 @@ Jangan menambahkan lapisan controller atau service terpisah secara otomatis. Jik
 Jalankan dari root proyek menggunakan interpreter virtual environment yang tersedia:
 
 ```powershell
+$env:DJANGO_DEBUG = 'true'
 .\venv\Scripts\python.exe manage.py check
 .\venv\Scripts\python.exe manage.py test
 .\venv\Scripts\python.exe manage.py runserver
 ```
+
+`DJANGO_DEBUG` default-nya `false`. Mode development di atas membuat secret key acak sementara jika `DJANGO_SECRET_KEY` tidak disetel dan hanya mengizinkan host lokal. Untuk deployment, sediakan `DJANGO_SECRET_KEY` yang kuat melalui environment/secret manager dan `DJANGO_ALLOWED_HOSTS` berisi hostname yang dipisahkan koma. Mode non-debug mewajibkan keduanya serta mengaktifkan redirect HTTPS, cookie secure, dan HSTS. Jika HTTPS diterminasi oleh reverse proxy tepercaya, set `DJANGO_TRUST_X_FORWARDED_PROTO=true` hanya jika proxy menghapus header dari klien dan mengatur `X-Forwarded-Proto` sendiri.
 
 Saat model berubah:
 
