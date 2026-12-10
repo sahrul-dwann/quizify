@@ -163,6 +163,24 @@ class SeededQuizTests(TestCase):
         )
         self.assertContains(response, 'data-remaining-seconds="3600"')
 
+    def test_cpns_skd_cat_2026_quiz_has_one_hundred_questions_and_sixty_minute_limit(self):
+        quiz = Quiz.objects.get(title='CPNS SKD CAT 2026')
+        questions = list(quiz.questions.prefetch_related('options'))
+
+        self.assertTrue(quiz.is_published)
+        self.assertEqual(quiz.duration_minutes, 60)
+        self.assertEqual(len(questions), 100)
+        for question in questions:
+            options = list(question.options.all())
+            self.assertEqual(len(options), 4)
+            self.assertEqual(sum(option.is_correct for option in options), 1)
+
+        response = self.client.get(
+            reverse('quizzes:quiz_detail', args=[quiz.pk])
+        )
+        self.assertContains(response, '<strong>60</strong> menit', html=True)
+        self.assertContains(response, '<strong>100</strong> pertanyaan', html=True)
+
 
 class QuizTakingTests(TestCase):
     def setUp(self):
